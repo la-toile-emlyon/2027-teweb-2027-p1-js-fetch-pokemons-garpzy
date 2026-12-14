@@ -2,12 +2,12 @@
 //  CODE FOURNI : tu n'as pas besoin de le modifier
 // =====================================================
 
-// Le tableau qui contiendra les 151 premiers Pokémon.
-// Chaque Pokémon est un objet :
-// { id: 1, name: 'bulbasaur', image: 'https://…', types: 'grass, poison', attack: 49, ability: 'overgrow', height: 0.7, weight: 6.9 }
+// Tableau qui stockera les 151 premiers Pokémon (rempli après le fetch)
 let pokemons;
+// Tableau des IDs des Pokémon mis en favoris (persisté via localStorage)
 let favPokemons = [];
 
+// On crée 151 requêtes fetch en parallèle (une par Pokémon)
 const requetes = [];
 for (let i = 1; i <= 151; i++) {
   requetes.push(
@@ -15,6 +15,8 @@ for (let i = 1; i <= 151; i++) {
   );
 }
 
+// Quand les 151 réponses sont arrivées, on transforme les données brutes
+// en objets simplifiés avec seulement les champs qu'on veut afficher
 Promise.all(requetes).then((resultats) => {
   pokemons = resultats.map((data) => ({
     id: data.id,
@@ -27,6 +29,7 @@ Promise.all(requetes).then((resultats) => {
     weight: data.weight / 10, // en kilogrammes
   }));
 
+  // Une fois les données prêtes, on affiche la liste
   afficherPokemons(pokemons);
 });
 
@@ -34,24 +37,32 @@ Promise.all(requetes).then((resultats) => {
 //  À TOI DE JOUER (suis les étapes du README)
 // =====================================================
 
-// Sélectionner le conteneur qui va accueillir la liste des pokémons
-// (stocke-le dans une variable nommée pokedex : c'est le nom utilisé dans le README)
-
-
-// Cette fonction est appelée automatiquement quand les Pokémon sont chargés.
+// Cette fonction est appelée à chaque fois qu'on veut (re)dessiner la liste
+// des Pokémon sur la page (au chargement, après un tri, après un filtre favoris)
 function afficherPokemons(pokemons) {
-  // ÉTAPE 5 (tri) : on vide le conteneur pour éviter les doublons quand on trie
 
-  // ÉTAPE 1 : regarde dans la console (F12) ce que contient "pokemons"
-  console.log(pokemons);
-
-  // ÉTAPE 2 : affiche UNE carte, celle du premier Pokémon (pokemons[0])
-  
+  // Récupère le conteneur <ul> dans le HTML
   let pokedex = document.getElementById("pokedex")
-  
+
+  // On vide le conteneur avant de re-ajouter les cartes,
+  // sinon les cartes s'empilent à chaque appel
+  pokedex.innerHTML = "";
+
+  // Pour chaque Pokémon, on construit une carte HTML et on l'ajoute au conteneur
   pokemons.forEach(pokemon => {
+
+    // Si ce Pokémon est dans la liste des favoris, on lui ajoute la classe
+    // "is-favorite" pour que l'étoile soit colorée
+    let classeFavori = '';
+    if (getFavorites().includes(pokemon.id)) {
+        classeFavori = 'is-favorite';
+    }
+
+    // Template de la carte :
+    // - data-id sur le bouton pour récupérer l'id du Pokémon au clic
+    // - le lien <a> pointe vers la page détail du Pokémon
     let pokeCard = `  <li class="card">
-                          <button class="favorite-btn ${favPokemons.includes(pokemon.id) ? 'is-favorite' : ''}">★</button>
+                          <button class="favorite-btn ${classeFavori}" data-id="${pokemon.id}">★</button>
                           <a href="pokemon.html?id=${pokemon.id}">
                           <p>#${pokemon.id}</p>
                           <p class="card-title">${pokemon.name}</p>
@@ -61,109 +72,119 @@ function afficherPokemons(pokemons) {
                           <p class="empty-message">capacity : ${pokemon.ability}</p>
                         </a>
                       </li>`
-    pokedex.insertAdjacentHTML("afterbegin", pokeCard);
-    
+    // "beforeend" = on insère à la fin du conteneur (dans l'ordre du tableau)
+    pokedex.insertAdjacentHTML("beforeend", pokeCard);
+
   });
 
-  // On veut afficher son id - nom - image - type - attaque : - capacité :
-  // Il faut également qu'elle ait un bouton de mise en favoris : <button class="favorite-btn">★</button>
-  // -> Regarde bien style.css pour ajouter les classes adéquates
-
-  // ÉTAPE 3 : remplace cette carte unique par une boucle forEach
-  // pour afficher une carte par Pokémon
-
-  
-
-  // ÉTAPE 6 : dans la carte, ajoute un lien <a href="pokemon.html?id=${pokemon.id}">
-  // vers la page du Pokémon (voir le README), puis écris pokemon.js
-
-
-  // ÉTAPE 4 (favoris) : une fois les cartes affichées, appelle activerFavoris() ici
+  // Une fois les cartes dans le DOM, on active les clics sur les étoiles
   activerFavoris()
-
 }
 
 // ÉTAPE 4 : clic sur l'étoile
-// 1. Récupère tous les boutons avec la classe "favorite-btn" en utilisant querySelectorAll pour que le résultat soit un tableau
-// ( -> si getElementByClassname il faut convertir en tableau avec Array.from())
-// 2. Pour chaque bouton, ajoute un addEventListener('click', ...)
-// 3. Dans la fonction, bascule la classe "is-favorite" avec classList.toggle(...)
-  
+// Récupère tous les boutons "favorite-btn" et leur attache un listener
 function activerFavoris() {
-  let favBtns = Array.from(document.getElementsByClassName("favorite-btn"));  
+  let favBtns = Array.from(document.getElementsByClassName("favorite-btn"));
   favBtns.forEach(favBtn => {
-    
+
     favBtn.addEventListener("click", function(){
-      
-      let href = favBtn.nextElementSibling.getAttribute("href");
-      let id = parseInt(href.split("id=")[1]);  
-
-      if (favPokemons.includes(id)) {
-        favPokemons = favPokemons.filter(f => f !== id);
-      } else {
-        favPokemons.push(id);
-      }
+      // On bascule la classe CSS (l'étoile change de couleur)
       favBtn.classList.toggle("is-favorite");
-    })
-    
-  });
 
+      // On récupère l'id du Pokémon depuis l'attribut data-id du bouton
+      const idPokemon = Number(favBtn.dataset.id);
+
+      // On récupère la liste des favoris depuis localStorage
+      let favoris = getFavorites();
+
+      // Si le Pokémon est déjà en favori → on le retire
+      // Sinon → on l'ajoute
+      if (favoris.includes(idPokemon)) {
+        const position = favoris.indexOf(idPokemon); // où se trouve-t-il dans le tableau ?
+        favoris.splice(position, 1); // on retire 1 élément à cette position
+      } else {
+          favoris.push(idPokemon);
+      }
+
+      // On sauvegarde la liste mise à jour dans localStorage
+      saveFavorites(favoris);
+    })
+  });
 }
 
-
 // ÉTAPE 5 : tri
-// Les 3 boutons existent déjà dans index.html (ids : tri-id, tri-nom, tri-attaque).
-// Pour chacun : getElementById + addEventListener('click', ...)
-// puis pokemons.sort(...) et afficherPokemons(pokemons)
-//   - nom     : (a, b) => a.name.localeCompare(b.name)
-//   - attaque : (a, b) => b.attack - a.attack   (les plus forts en premier)
-//   - id      : à toi de trouver ! (c'est un nombre, comme l'attaque, mais dans l'ordre croissant)
-
-
+// On récupère les boutons de tri depuis le HTML
 let triId = document.getElementById("tri-id");
 let triNom = document.getElementById("tri-nom");
 let triAttaque = document.getElementById("tri-attaque");
 let triFav = document.getElementById("tri-fav");
+let boutonVoirTous = document.getElementById('voir-tous');
 
-let triBtns = [triId, triNom, triAttaque, triFav]
+// Tous les boutons qu'on veut "reset" (enlever la classe active)
+let triBtns = [triId, triNom, triAttaque, triFav, boutonVoirTous]
 
+// Enlève la classe "active" de tous les boutons de tri,
+// et gère la visibilité du bouton "Voir tous"
 function resetActive() {
   triBtns.forEach(triBtn => {
+
+    // On enlève la classe "active" si elle est présente
     if(triBtn.classList.contains('active')){
       triBtn.classList.remove('active');
+    }
+
+    // Le bouton "Voir tous" n'est visible que si "Voir les favoris" est actif
+    if (triFav.classList.contains('active')) {
+      boutonVoirTous.hidden = false;  // tri-fav est actif → on affiche "Voir tous"
+    } else {
+      boutonVoirTous.hidden = true;   // tri-fav n'est pas actif → on cache "Voir tous"
     }
   })
 }
 
+// Tri par nom (A → Z)
 triNom.addEventListener("click", function(){
   resetActive();
   pokemons.sort((a, b) => a.name.localeCompare(b.name));
   triNom.classList.add("active");
   afficherPokemons(pokemons);
-  
 })
 
+// Tri par attaque (du plus fort au plus faible)
 triAttaque.addEventListener("click", function(){
   resetActive();
   pokemons.sort((a, b) => b.attack - a.attack);
-    triAttaque.classList.add("active");
-    afficherPokemons(pokemons);
-
+  triAttaque.classList.add("active");
+  afficherPokemons(pokemons);
 })
 
+// Tri par id (du plus grand au plus petit)
 triId.addEventListener("click", function(){
   resetActive();
   pokemons.sort((a, b) => b.id - a.id);
-    triId.classList.add("active");
-    afficherPokemons(pokemons);
+  triId.classList.add("active");
+  afficherPokemons(pokemons);
 })
 
-
-triFav.addEventListener("click", function(){
+// Filtre "Favoris" : on ne garde que les Pokémon dont l'id est dans la liste des favoris
+triFav.addEventListener('click', function() {
   resetActive();
-   afficherPokemons(favPokemons);
+  const favoris = getFavorites();
+  const pokemonsFavoris = pokemons.filter((pokemon) => favoris.includes(pokemon.id));
+  afficherPokemons(pokemonsFavoris);
+  triFav.classList.add("active");
+  // On ré-affiche le bouton "Voir tous" (resetActive l'a caché car triFav
+  // n'avait pas encore la classe "active" au moment du reset)
+  boutonVoirTous.hidden = false;
 
-})
+  // Si aucun favori, on affiche un message
+  if (pokemonsFavoris.length === 0) {
+      pokedex.innerHTML = '<li class="empty-message">Aucun favori pour le moment</li>';
+  }
+});
 
-// BONUS
-// Voir les favoris 
+// "Voir tous" : on simule un clic sur le bouton "tri-id"
+// pour revenir à l'affichage de tous les Pokémon triés par id
+boutonVoirTous.addEventListener('click', function() {
+  document.getElementById('tri-id').click();
+});
